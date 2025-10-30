@@ -1,0 +1,139 @@
+-- Street Life Remastered - ESP & Aimbot mit GUI, Hotkey & Wallcheck
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+
+local settings = {
+    Aimbot = false,
+    ESP = false
+}
+
+-- GUI erstellen
+local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "StreetLifeMenu"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = playerGui
+ScreenGui.Enabled = true
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 200, 0, 150)
+Frame.Position = UDim2.new(0.5, -100, 0.5, -75)
+Frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+Frame.BorderSizePixel = 0
+Frame.Parent = ScreenGui
+
+local UIListLayout = Instance.new("UIListLayout", Frame)
+UIListLayout.Padding = UDim.new(0, 10)
+UIListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+UIListLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+
+local function createToggle(name, key)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 180, 0, 30)
+    btn.Text = name .. ": OFF"
+    btn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Parent = Frame
+
+    btn.MouseButton1Click:Connect(function()
+        settings[key] = not settings[key]
+        btn.Text = name .. ": " .. (settings[key] and "ON" or "OFF")
+    end)
+end
+
+createToggle("Aimbot", "Aimbot")
+createToggle("ESP", "ESP")
+
+-- Menü mit Taste K ein-/ausblenden
+UIS.InputBegan:Connect(function(input, gpe)
+    if not gpe and input.KeyCode == Enum.KeyCode.K then
+        ScreenGui.Enabled = not ScreenGui.Enabled
+    end
+end)
+
+-- ESP-Boxen
+local function createESPBox()
+    local box = Drawing.new("Square")
+    box.Thickness = 1
+    box.Filled = false
+    box.Color = Color3.fromRGB(0, 255, 0)
+    box.Visible = false
+    return box
+end
+
+local ESPBoxes = {}
+
+RunService.RenderStepped:Connect(function()
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local hrp = player.Character.HumanoidRootPart
+            local pos, onScreen = Camera:WorldToViewportPoint(hrp.Position)
+
+            if not ESPBoxes[player] then
+                ESPBoxes[player] = createESPBox()
+            end
+
+            local box = ESPBoxes[player]
+            if settings.ESP and onScreen then
+                box.Size = Vector2.new(50, 100)
+                box.Position = Vector2.new(pos.X - 25, pos.Y - 50)
+                box.Visible = true
+            else
+                box.Visible = false
+            end
+        elseif ESPBoxes[player] then
+            ESPBoxes[player].Visible = false
+        end
+    end
+end)
+
+-- Wallcheck-Funktion
+local function isVisible(part)
+    local origin = Camera.CFrame.Position
+    local direction = (part.Position - origin).Unit * 1000
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Blacklist
+    params.FilterDescendantsInstances = {LocalPlayer.Character}
+
+    local result = workspace:Raycast(origin, direction, params)
+    if result then
+        return result.Instance:IsDescendantOf(part.Parent)
+    end
+    return false
+end
+
+-- Aimbot-Ziel finden (mit Wallcheck)
+local function getClosestVisiblePlayer()
+    local closest, dist = nil, math.huge
+    local mousePos = UIS:GetMouseLocation()
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("Head") then
+            local head = player.Character.Head
+            local screenPos, visible = Camera:WorldToViewportPoint(head.Position)
+            if visible and isVisible(head) then
+                local mag = (Vector2.new(screenPos.X, screenPos.Y) - Vector2.new(mousePos.X, mousePos.Y)).Magnitude
+                if mag < dist then
+                    dist = mag
+                    closest = player
+                end
+            end
+        end
+    end
+    return closest
+end
+
+-- Aimbot (rechte Maustaste + Sichtprüfung)
+RunService.RenderStepped:Connect(function()
+    if settings.Aimbot and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+        local target = getClosestVisiblePlayer()
+        if target and target.Character and target.Character:FindFirstChild("Head") then
+            local head = target.Character.Head
+            Camera.CFrame = CFrame.new(Camera.CFrame.Position, head.Position)
+        end
+    end
+end)
